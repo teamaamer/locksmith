@@ -47,16 +47,26 @@ export default async function handler(req, res) {
   if (v.error) return res.status(422).json({ ok: false, error: v.error });
   const d = v.data;
 
-  const to = process.env.CONTACT_EMAIL || "locksmithexpressmk@gmail.com";
+  // Env values are often pasted with quotes/spaces — normalise them so a typo doesn't drop leads.
+  const clean = (v) => String(v || "").trim().replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, "").trim();
+  const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
+  const to = clean(process.env.CONTACT_EMAIL).split(/[,;\s]+/).map(clean).filter((x) => EMAIL_RE.test(x));
+  if (!to.length) to.push("locksmithexpressmk@gmail.com");
+  let from = clean(process.env.EMAIL_FROM);
+  const fm = from.match(/^(.*?)\s*<\s*([^<>\s]+)\s*>$/);
+  if (fm && EMAIL_RE.test(fm[2])) from = `${clean(fm[1]) || "Locksmith Express MK"} <${fm[2]}>`;
+  else if (EMAIL_RE.test(from)) from = `Locksmith Express MK <${from}>`;
+  else from = "Locksmith Express MK <onboarding@resend.dev>";
+  const redact = (s) => String(s || "").replace(/[^\s@<>"'`]+@[^\s@<>"'`]+/g, "[email]");
   const rows = Object.entries({ Name: d.full_name, Phone: d.phone, Email: d.email, ZIP: d.zip, Service: d.service, City: d.city && `${d.city}, ${d.state}`, Vehicle: [d.vehicle_year, d.vehicle_make, d.vehicle_model].filter(Boolean).join(" "), Message: d.message, "SMS consent": d.sms_consent ? "yes" : "no", Page: d.source_page, Form: d.form_name, "UTM source": d.utm_source, "UTM campaign": d.utm_campaign }).filter(([, val]) => val);
   const html = `<h2>New quote request</h2><table cellpadding="6">${rows.map(([k, val]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(val)}</td></tr>`).join("")}</table>`;
   const text = rows.map(([k, val]) => `${k}: ${val}`).join("\n");
 
   let delivered = false;
   try {
-    if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: `New quote request: ${d.service}${d.city ? " — " + d.city : ""}`, html, text, reply_to: d.email || undefined }) });
-      if (!r.ok) { const j = await r.json().catch(() => ({})); const err = new Error(`email ${r.status} ${j.name || ""}: ${j.message || ""}`); err.detail = `${r.status} ${j.name || ""}`.trim(); throw err; }
+    if (process.env.RESEND_API_KEY) {
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${clean(process.env.RESEND_API_KEY)}`, "Content-Type": "application/json" }, body: JSON.stringify({ from, to, subject: `New quote request: ${d.service}${d.city ? " - " + d.city : ""}`, html, text, ...(d.email ? { reply_to: d.email } : {}) }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); const err = new Error(`email ${r.status} ${j.name || ""}: ${j.message || ""}`); err.detail = `${r.status} ${j.name || ""}: ${redact(j.message)}`.trim(); throw err; }
       delivered = true;
     }
     if (process.env.GHL_WEBHOOK_URL) {
