@@ -52,7 +52,7 @@ export default async function handler(req, res) {
   const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
   const addr = (s) => clean(s).replace(/[^\x21-\x7E]/g, "").replace(/^mailto:/i, "").replace(/[.,;]+$/, ""); // drop invisible/non-ASCII chars from copy-paste
   const to = String(process.env.CONTACT_EMAIL || "").split(/[,;\s]+/).map(addr).filter((x) => EMAIL_RE.test(x));
-  if (!to.length) to.push("locksmithexpressmk@gmail.com");
+  if (!to.length) to.push("info@locksmithexpressmk.com");
   let from = clean(process.env.EMAIL_FROM);
   const fm = from.match(/^(.*?)\s*<\s*([^<>\s]+)\s*>$/);
   if (fm && EMAIL_RE.test(addr(fm[2]))) from = `${clean(fm[1]).replace(/[^\x20-\x7E]/g, "") || "Locksmith Express MK"} <${addr(fm[2])}>`;

@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { biz, services, locations, faqData, campaigns, esc, write, ROOT } from "./lib.mjs";
+import { towns, byState, groupByCounty, ISLAND_COUNTIES } from "./towns.mjs";
 
 const LEG = (k) => JSON.parse(fs.readFileSync(path.join(ROOT, "data/legacy", k + ".json"), "utf8"));
 const chrome = LEG("chrome");
@@ -12,6 +13,12 @@ const TEL = biz.phoneTel;
 const PHONE = biz.phone;
 const MA = locations.filter((l) => l.active && l.clientConfirmed && l.stateCode === "MA");
 const cityUrl = (l) => `/areas/${l.state.toLowerCase()}/${l.slug}/`;
+const TOWN = (st, slug) => towns.find((t) => t.st === st && t.slug === slug);
+const FEAT_MA = MA.map((l) => TOWN("MA", l.slug)).filter(Boolean);
+const FEAT_CT = ["enfield", "suffield", "somers", "windsor-locks", "east-windsor", "windsor", "east-granby", "granby", "stafford", "ellington", "hartford", "west-hartford", "manchester", "vernon", "simsbury", "bloomfield"].map((s) => TOWN("CT", s)).filter(Boolean);
+const FEATURED = new Set([...FEAT_MA, ...FEAT_CT]);
+const N_MA = byState("MA").length, N_CT = byState("CT").length;
+const GBP = biz.googleReviewsUrl;
 const routes = [];
 const emit = (url, html, { indexable = true, kind = "page", file, title = "" } = {}) => {
   routes.push({ url, indexable, kind, title });
@@ -36,10 +43,11 @@ const fix = (h) => h
 const localBusinessLd = () => ({
   "@context": "https://schema.org", "@type": "Locksmith", "@id": biz.url + "/#business", name: biz.name, alternateName: "Locksmith Express MK", url: biz.url,
   logo: biz.url + LOGO, image: biz.url + "/assets/legacy/2026/03/hero-Locksmith-Express-MK-1920x800.webp", telephone: "+1-413-433-1135", email: biz.email,
-  description: "24/7 mobile locksmith serving Springfield and Western Massachusetts, with service areas in Connecticut: lockouts, car keys, rekeying, lock changes, commercial and safe locksmith services.",
+  description: "24/7 mobile locksmith serving every city and town in Massachusetts and Connecticut from our Springfield, MA base: lockouts, car keys, rekeying, lock changes, commercial and safe locksmith services.",
   openingHoursSpecification: [{ "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], opens: "00:00", closes: "23:59" }],
-  areaServed: MA.map((l) => ({ "@type": "City", name: `${l.city}, MA` })).concat([{ "@type": "State", name: "Connecticut" }]),
-  address: { "@type": "PostalAddress", addressRegion: "MA", addressCountry: "US" },
+  areaServed: [{ "@type": "State", name: "Massachusetts" }, { "@type": "State", name: "Connecticut" }],
+  address: { "@type": "PostalAddress", addressLocality: "Springfield", addressRegion: "MA", addressCountry: "US" },
+  sameAs: [GBP],
 });
 const crumbsLd = (items) => ({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: biz.url + it.href })) });
 const faqLd = (items) => ({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) });
@@ -90,14 +98,25 @@ function head({ title, desc, url, robots = "index, follow, max-image-preview:lar
 /* ---------- header / footer (legacy markup) ---------- */
 const NAV = { home: "/", residential: "/services/residential-locksmith/", commercial: "/services/commercial-locksmith/", automotive: "/services/automotive-locksmith/" };
 function header(cur, { lp = false } = {}) {
+  const topBar = `<div class="top-bar"><div class="container"><div class="top-bar-content">
+  <div class="top-bar-left">
+    <span class="top-bar-item tb-live"><span class="hero-live-dot" aria-hidden="true"></span><strong>24/7 Emergency Locksmith</strong></span>
+    <span class="top-bar-item tb-areas"><i class="fas fa-map-marker-alt" aria-hidden="true"></i><a href="/areas/">Serving every city &amp; town in Massachusetts &amp; Connecticut</a></span>
+  </div>
+  <div class="top-bar-right">
+    <span class="top-bar-item phone"><i class="fas fa-phone" aria-hidden="true"></i><a href="tel:${TEL}" class="phone-link" data-track="phone_click" data-cta="topbar">${PHONE}</a></span>
+    <span class="top-bar-item email"><i class="fas fa-envelope" aria-hidden="true"></i><a href="mailto:${biz.email}" class="email-link">${biz.email}</a></span>
+  </div>
+</div></div></div>`;
   let h = fix(chrome.header)
+    .replace(/<div class="top-bar">[\s\S]*?(?=<div class="main-header">)/, topBar + "\n")
     .replace(/ current-menu-item current_page_item menu-item-home/, " menu-item-home")
     .replace(/ aria-current="page"/g, "")
     .replace(/href="\/" class="custom-logo-link"/, 'href="/" class="custom-logo-link" aria-label="Locksmith Express MK home"')
     .replace(/<a href="mailto:[^"]*" class="email-link">[^<]*<\/a>/, `<a href="mailto:${biz.email}" class="email-link">${biz.email}</a>`)
     .replace(/<a href="tel:\+14134331135" class="phone-link">/g, `<a href="tel:${TEL}" class="phone-link" data-track="phone_click" data-cta="topbar">`)
     .replace(/<a href="tel:\+14134331135" class="btn btn-primary">/, `<a href="tel:${TEL}" class="btn btn-primary" data-track="phone_click" data-cta="header">`);
-  const areasMenu = `<li class="menu-item menu-item-has-children menu-item-areas"><a href="/areas/">Service Areas</a><ul class="sub-menu">${MA.map((l) => `<li class="menu-item"><a href="${cityUrl(l)}">${esc(l.city)}, MA</a></li>`).join("")}<li class="menu-item"><a href="/areas/connecticut/">Connecticut</a></li></ul></li>`;
+  const areasMenu = `<li class="menu-item menu-item-has-children menu-item-areas"><a href="/areas/">Service Areas</a><ul class="sub-menu"><li class="menu-item menu-all"><a href="/areas/massachusetts/">All ${N_MA} Massachusetts towns &rarr;</a></li><li class="menu-item menu-all"><a href="/areas/connecticut/">All ${N_CT} Connecticut towns &rarr;</a></li>${FEAT_MA.map((t) => `<li class="menu-item"><a href="${t.url}">${esc(t.city)}, MA</a></li>`).join("")}${FEAT_CT.slice(0, 4).map((t) => `<li class="menu-item"><a href="${t.url}">${esc(t.city)}, CT</a></li>`).join("")}</ul></li>`;
   h = h.replace(/<\/ul>(\s*<\/div>\s*<\/nav>)/, `${areasMenu}</ul>$1`)
     .replace(/(class="btn btn-primary" data-track="phone_click" data-cta="header">)\s*Contact Us\s*/, `$1<i class="fas fa-phone-alt" aria-hidden="true"></i> <span>${PHONE}</span>`);
   if (cur === "areas") h = h.replace('menu-item-areas"', 'menu-item-areas current-menu-item"');
@@ -133,10 +152,11 @@ function footer({ lp = false } = {}) {
     .replace(/&copy; \d{4}/, `&copy; ${new Date().getFullYear()}`)
     .replace(/footer-cols-2/, lp ? "footer-cols-2" : "footer-cols-4").replace(/footer-grid footer-grid-2/, lp ? "footer-grid footer-grid-2" : "footer-grid footer-grid-4")
     .replace(/(<div class="footer-col footer-col-contact">)/, lp ? "$1" : `<div class="footer-col footer-col-links"><h3 class="footer-widget-title"><span>Our Services</span></h3><ul class="footer-links">${FOOT_SERVICES.map(([u, n]) => `<li><a href="${u}">${n}</a></li>`).join("")}<li><a href="/services/">All services &rarr;</a></li></ul></div>
-<div class="footer-col footer-col-links"><h3 class="footer-widget-title"><span>Service Areas</span></h3><ul class="footer-links">${MA.slice(0, 8).map((l) => `<li><a href="${cityUrl(l)}">${esc(l.city)}, MA</a></li>`).join("")}<li><a href="/areas/">All service areas &rarr;</a></li></ul></div>
+<div class="footer-col footer-col-links"><h3 class="footer-widget-title"><span>Service Areas</span></h3><ul class="footer-links">${FEAT_MA.slice(0, 5).map((t) => `<li><a href="${t.url}">${esc(t.city)}, MA</a></li>`).join("")}${FEAT_CT.slice(0, 3).map((t) => `<li><a href="${t.url}">${esc(t.city)}, CT</a></li>`).join("")}<li><a href="/areas/massachusetts/">All Massachusetts towns &rarr;</a></li><li><a href="/areas/connecticut/">All Connecticut towns &rarr;</a></li></ul></div>
 $1`)
     .replace(/<div class="footer-bottom-right">\s*<\/div>/, `<div class="footer-bottom-right"><a href="/privacy-policy/">Privacy Policy</a><a href="/terms-of-service/">Terms of Service</a>${lp ? "" : '<a href="/areas/">Areas We Serve</a><a href="/faq/">FAQ</a><a href="/contact/">Contact</a>'}</div>`);
-  return (lp ? "" : qb) + ft;
+  const ft2 = ft.replace(/(<div class="footer-badge mb-3">[\s\S]*?<\/div>)/, `$1<a class="footer-gbp" href="${GBP}" target="_blank" rel="noopener" data-track="google_profile_click" data-cta="footer">${GOOGLE_G}<span><small>Find us on</small>Google</span></a>`);
+  return (lp ? "" : qb) + ft2;
 }
 function page({ cur = "", body, bodyClass = "", lp = false }) {
   return `<body class="${bodyClass} wp-custom-logo ltr">
@@ -191,12 +211,13 @@ const EMERGENCY = `<section class="emergency-band"><div class="container emergen
   <div class="emergency-text"><span class="emergency-kicker">24/7 Emergency Locksmith</span><h2>Locked out right now? We&rsquo;re on our way.</h2><p>Home, car or business &mdash; call and a technician will get you back inside fast, any hour of the day or night.</p></div>
   <div class="emergency-actions"><a href="tel:${TEL}" class="emergency-call" data-track="phone_click" data-cta="emergency-band"><i class="fas fa-phone-alt" aria-hidden="true"></i><span><small>Tap to call 24/7</small>${PHONE}</span></a><a href="/contact/" class="emergency-quote" data-quote data-track="quote_cta" data-cta="emergency-band">Get a Free Quote <i class="fas fa-arrow-right" aria-hidden="true"></i></a></div>
 </div></section>`;
-function heroSection({ h1, sub, features = ["24/7 Availability", "Licensed &amp; Certified", "Fast Response"], form, formTitle = "Get a Free Quote" }) {
+function heroSection({ h1, sub, features = ["24/7 Availability", "Licensed &amp; Certified", "Fast Response"], form, formTitle = "Get a Free Quote", badge = "Technicians available 24/7 &middot; Massachusetts &amp; Connecticut", crumbs = null }) {
   return `<section class="hero-section" style="background-image: url(/assets/legacy/2026/03/hero-Locksmith-Express-MK-1920x800.webp);">
   <div class="hero-overlay" style="background: rgba(44, 62, 80, 0.85);"></div>
   <div class="container"><div class="hero-content">
     <div class="hero-text">
-      <span class="hero-live"><span class="hero-live-dot" aria-hidden="true"></span>Technicians available 24/7 &middot; Springfield &amp; Western MA</span>
+      ${crumbs ? `<nav class="hero-crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? `<span aria-current="page">${esc(c.name)}</span>` : `<a href="${c.href}">${esc(c.name)}</a>`)).join('<i class="fas fa-chevron-right" aria-hidden="true"></i>')}</nav>` : ""}
+      <span class="hero-live"><span class="hero-live-dot" aria-hidden="true"></span>${badge}</span>
       <h1 class="hero-title">${h1}</h1>
       <p class="hero-subtitle">${sub}</p>
       <ul class="hero-features">${features.map((f) => `<li class="hero-feature"><i class="fas fa-check-circle" aria-hidden="true"></i><span>${f}</span></li>`).join("")}</ul>
@@ -214,26 +235,43 @@ const sectionHeader = (sub, title, desc = "") => `<div class="section-header tex
 function faqSection(items, { sub = "FAQ", title = "Frequently Asked Questions" } = {}) {
   return `<section class="faq-section"><div class="container">${sectionHeader(sub, title)}<div class="faq-container">${items.map((f) => `<div class="faq-item"><button class="faq-question" aria-expanded="false"><span>${esc(f.q)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button><div class="faq-answer" hidden><p>${esc(f.a)}</p></div></div>`).join("")}</div></div></section>`;
 }
-function coverageSection(list, { sub = "Areas We Serve", title = "Service Coverage", state = "Massachusetts", extra = "" } = {}) {
-  return `<section class="service-coverage-section section-padding" id="coverage"><div class="container">
+const GOOGLE_G = `<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
+const townCard = (t, badge = "24/7 Available") => `<a class="location-card" href="${t.url}" style="background-color: rgba(255, 255, 255, 0.05);" data-track="location_page_click" data-city="${esc(t.city)}" data-state="${t.st}"><span class="location-name">${esc(t.city)}</span><span class="location-badge"><i class="fas fa-circle"></i> ${badge}</span></a>`;
+function coverageSection(blocks, { sub = "Areas We Serve", title = "Service Coverage", extra = "", id = "coverage" } = {}) {
+  return `<section class="service-coverage-section section-padding"${id ? ` id="${id}"` : ""}><div class="container">
   <div class="section-header text-center mb-5"><span class="subtitle">${sub}</span><h2 class="title h1">${title}</h2></div>
-  <div class="coverage-grid states-count-1"><div class="coverage-state-block"><h3 class="state-title text-center mb-4">${state}</h3>
-  <div class="locations-grid">${list.map((l) => `<a class="location-card" href="${cityUrl(l)}" style="background-color: rgba(255, 255, 255, 0.05);" data-track="location_page_click" data-city="${esc(l.city)}" data-state="MA"><span class="location-name">${esc(l.city)}</span><span class="location-badge"><i class="fas fa-circle"></i> 24/7 Available</span></a>`).join("")}</div></div></div>${extra}
+  <div class="coverage-grid states-count-${blocks.length}">${blocks.map((b) => `<div class="coverage-state-block"><h3 class="state-title text-center mb-4">${b.state}</h3>
+  <div class="locations-grid">${b.list.map((t) => townCard(t, b.badge ? b.badge(t) : undefined)).join("")}</div>${b.more ? `<a class="coverage-more" href="${b.more.href}">${b.more.label} <i class="fas fa-arrow-right" aria-hidden="true"></i></a>` : ""}</div>`).join("")}</div>${extra}
   </div></section>`;
 }
-// Approximate town centres (public geographic data) — markers are service areas, not office locations.
-const COORDS = { springfield: [42.1015, -72.5898], chicopee: [42.1487, -72.6079], agawam: [42.0695, -72.6148], "east-longmeadow": [42.0645, -72.5126], granville: [42.0668, -72.8615], holyoke: [42.2043, -72.6162], hampden: [42.064, -72.4312], ludlow: [42.1601, -72.4759], montgomery: [42.2009, -72.824], palmer: [42.1584, -72.3287], russell: [42.1912, -72.8551], southwick: [42.0548, -72.7704], "west-springfield": [42.107, -72.6204], westfield: [42.1251, -72.7495], wilbraham: [42.1237, -72.4318] };
-function mapSection() {
-  const pts = MA.map((l) => ({ n: l.city, u: cityUrl(l), c: COORDS[l.slug], big: ["springfield", "chicopee", "holyoke", "westfield", "west-springfield"].includes(l.slug) }));
-  return `<section class="service-map-section section-padding" id="service-map"><div class="container">
-  ${sectionHeader("SERVICE AREA MAP", "Where We Work", "Mobile locksmith service across Springfield and Western Massachusetts. Tap a town to see local service details.")}
+const TICKER = (() => { const items = [...FEAT_MA, ...FEAT_CT].map((t) => `<a href="${t.url}">${esc(t.city)}, ${t.st}</a>`).join('<i class="fas fa-key" aria-hidden="true"></i>'); return `<div class="town-ticker" aria-label="Towns we serve"><span class="tt-label"><i class="fas fa-map-marker-alt" aria-hidden="true"></i>Now serving</span><div class="tt-viewport"><div class="tt-track">${items}<i class="fas fa-key" aria-hidden="true"></i><span aria-hidden="true">${items.replace(/<a /g, '<a tabindex="-1" ')}</span><i class="fas fa-key" aria-hidden="true"></i></div></div><a class="tt-all" href="/areas/">All ${N_MA + N_CT} towns <i class="fas fa-arrow-right" aria-hidden="true"></i></a></div>`; })();
+const homeCoverage = (opts = {}) => coverageSection([{ state: "Massachusetts", list: FEAT_MA, more: { href: "/areas/massachusetts/", label: `View all ${N_MA} Massachusetts cities &amp; towns` } }, { state: "Connecticut", list: FEAT_CT, more: { href: "/areas/connecticut/", label: `View all ${N_CT} Connecticut towns` } }], opts);
+// Map data: every town (Census 2023 internal points). Markers are service areas, not office locations.
+write("assets/towns.json", JSON.stringify(towns.map((t) => ({ n: `${t.city}, ${t.st}`, u: t.url, c: [+t.c[0].toFixed(4), +t.c[1].toFixed(4)], f: FEATURED.has(t) ? 1 : 0 }))));
+function mapSection({ focus = "", sub = "SERVICE AREA MAP", title = "Where We Work", desc = `Mobile locksmith service across all ${N_MA + N_CT} cities and towns in Massachusetts and Connecticut. Tap a dot to open that town&rsquo;s page.` } = {}) {
+  return `<section class="service-map-section section-padding"${focus ? "" : ' id="service-map"'}><div class="container">
+  ${sectionHeader(sub, title, desc)}
   <div class="svc-map-card"><span class="svc-map-badge">Service areas, not office locations</span>
-  <div class="svc-map" id="svcMap" data-points='${esc(JSON.stringify(pts))}' role="region" aria-label="Map of Locksmith Express MK service areas">
-    <noscript><p class="svc-map-fallback">Service areas: ${MA.map((l) => esc(l.city)).join(", ")}.</p></noscript>
+  <div class="svc-map" id="svcMap" data-src="/assets/towns.json"${focus ? ` data-focus="${focus}"` : ""} role="region" aria-label="Map of Locksmith Express MK service areas">
+    <noscript><p class="svc-map-fallback">We serve every city and town in Massachusetts and Connecticut. <a href="/areas/">See all service areas</a>.</p></noscript>
   </div></div>
-  <p class="svc-map-note">Locksmith Express MK is a mobile, service-area business &mdash; call <a href="tel:${TEL}" data-track="phone_click" data-cta="map">${PHONE}</a> to confirm coverage at your exact location.</p>
+  <p class="svc-map-note">Locksmith Express MK is a mobile, service-area business based in the Springfield area &mdash; call <a href="tel:${TEL}" data-track="phone_click" data-cta="map">${PHONE}</a> to confirm availability and an arrival estimate for your exact location.</p>
   </div></section>`;
 }
+function townDirectory(list, { sub, title, desc, showState = false, collapsed = false } = {}) {
+  return `<section class="town-directory section-padding${collapsed ? " is-collapsed" : ""}" id="all-towns"><div class="container">
+  ${sectionHeader(sub, title, desc)}
+  <div class="town-finder"><i class="fas fa-search" aria-hidden="true"></i><input type="search" data-town-filter placeholder="Type your city or town&hellip;" aria-label="Find your city or town" autocomplete="off"><span class="town-count" data-town-count>${list.length} towns</span></div>
+  <div class="county-grid">${groupByCounty(list).map(([county, ts]) => `<div class="county-card" data-county><h3>${esc(county)}${showState ? `, ${ts[0].st}` : ""} <span>${ts.length}</span></h3><ul>${ts.map((t) => `<li><a href="${t.url}">${esc(t.city)}</a></li>`).join("")}</ul></div>`).join("")}</div>
+  ${collapsed ? `<div class="town-expand"><button type="button" class="town-expand-btn" data-town-expand aria-expanded="false"><span>Show all ${list.length} towns</span> <i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>` : ""}
+  <p class="town-empty" data-town-empty hidden>We couldn&rsquo;t find that town &mdash; call <a href="tel:${TEL}">${PHONE}</a> and we&rsquo;ll confirm coverage for your address.</p>
+  </div></section>`;
+}
+const GBP_SEC = `<section class="gbp-section"><div class="container"><div class="gbp-card">
+  <div class="gbp-logo">${GOOGLE_G}</div>
+  <div class="gbp-text"><span class="section-subtitle">GOOGLE BUSINESS PROFILE</span><h2>Find Locksmith Express MK on Google</h2><p>See our profile, hours, photos and customer reviews on Google. If we&rsquo;ve helped you, a quick review helps your neighbors find a locksmith they can trust.</p></div>
+  <div class="gbp-actions"><a class="gbp-btn" href="${GBP}" target="_blank" rel="noopener" data-track="google_profile_click" data-cta="gbp-section">${GOOGLE_G}<span>View us on Google</span></a><a class="gbp-btn gbp-btn-ghost" href="${GBP}" target="_blank" rel="noopener" data-track="google_review_click" data-cta="gbp-section"><i class="fas fa-star" aria-hidden="true"></i><span>Leave a Review</span></a></div>
+</div></div></section>`;
 function pageHero(title, crumbs) {
   return `<div class="page-hero-wrap page-hero-wrap--plain"><div class="container"><div class="page-hero-inner">
   <nav class="page-breadcrumb" aria-label="Breadcrumb"><a href="/"><i class="fas fa-home" aria-hidden="true"></i> Home</a>${crumbs.slice(1, -1).map((c) => ` <i class="fas fa-chevron-right" aria-hidden="true"></i> <a href="${c.href}">${esc(c.name)}</a>`).join("")} <i class="fas fa-chevron-right" aria-hidden="true"></i> <span aria-current="page">${esc(crumbs.at(-1).name)}</span></nav>
@@ -248,14 +286,14 @@ function home() {
     .replace(/<div class="wpcf7 no-js"[\s\S]*?<\/form>\s*<\/div>/, cf7Form({ source: "/", name: "Homepage Quote" }))
     .replace(/<h3 class="form-title">/, '<h2 class="form-title">').replace(/(Get a Free Quote\s*)<\/h3>/, "$1</h2>")
     .replace(/<section class="blog-section[\s\S]*?<\/section>/, "")
-    .replace(/(<div class="hero-text">)/, `$1\n${'<span class="hero-live"><span class="hero-live-dot" aria-hidden="true"></span>Technicians available 24/7 &middot; Springfield &amp; Western MA</span>'}`)
+    .replace(/(<div class="hero-text">)/, `$1\n${'<span class="hero-live"><span class="hero-live-dot" aria-hidden="true"></span>Technicians available 24/7 &middot; Massachusetts &amp; Connecticut</span>'}`)
     .replace(/<span>Get Free Quote<\/span>/, `<span>Call ${PHONE}</span>`)
     .replace(/<section class="testimonials-section">/, `${EMERGENCY}<section class="testimonials-section">`)
     .replace(/<section class="s-stats-section[\s\S]*?<\/section>/, STATS_SEC)
     .replace(/<a href="tel:\+14134331135" class="hero-btn hero-btn-primary">/, `<a href="tel:${TEL}" class="hero-btn hero-btn-primary" data-track="phone_click" data-cta="hero">`)
     .replace(/<a href="tel:\+14134331135" class="about-btn">/, `<a href="tel:${TEL}" class="about-btn" data-track="phone_click" data-cta="about">`);
-  main = main.replace(/<section class="service-coverage-section[\s\S]*?<\/section>/, coverageSection(MA) + mapSection());
-  const html = head({ title: "24/7 Locksmith in Springfield, MA & Western Massachusetts | Locksmith Express MK", desc: "Locked out? Need a key replacement? Locksmith Express MK provides 24/7 residential, commercial and automotive locksmith service in Springfield and Western Massachusetts. Call (413) 433-1135.", url: "/", jsonld: [localBusinessLd(), { "@context": "https://schema.org", "@type": "WebSite", "@id": biz.url + "/#website", url: biz.url, name: "Locksmith Express MK" }, faqLd(LEGACY_FAQS)], preload: `<link rel="preload" as="image" href="/assets/legacy/2026/03/hero-Locksmith-Express-MK-1920x800.webp" fetchpriority="high">` });
+  main = main.replace(/(<\/section>)(\s*<section class="services-section")/, `$1${TICKER}$2`).replace(/<section class="service-coverage-section[\s\S]*?<\/section>/, homeCoverage() + townDirectory(towns, { sub: `ALL ${N_MA + N_CT} CITIES &amp; TOWNS`, title: "Every City &amp; Town We Serve", desc: "Locksmith Express MK covers all of Massachusetts and Connecticut. Type your town to find your local locksmith page.", showState: true, collapsed: true }) + mapSection()).replace(/(<section class="testimonials-section">[\s\S]*?<\/section>)/, `$1${GBP_SEC}`);
+  const html = head({ title: "24/7 Locksmith in Massachusetts & Connecticut | Springfield, MA | Locksmith Express MK", desc: "Locked out? Need a key replacement? Locksmith Express MK provides 24/7 mobile residential, commercial and automotive locksmith service across Massachusetts and Connecticut from our Springfield, MA base. Call (413) 433-1135.", url: "/", jsonld: [localBusinessLd(), { "@context": "https://schema.org", "@type": "WebSite", "@id": biz.url + "/#website", url: biz.url, name: "Locksmith Express MK" }, faqLd(LEGACY_FAQS)], preload: `<link rel="preload" as="image" href="/assets/legacy/2026/03/hero-Locksmith-Express-MK-1920x800.webp" fetchpriority="high">` });
   emit("/", html + page({ cur: "home", body: main, bodyClass: "home" }), { file: "index.html", title: "Home" });
 }
 
@@ -277,9 +315,9 @@ function servicePages() {
     const faqs = [...main.matchAll(/<summary>\s*<span>([\s\S]*?)<\/span>[\s\S]*?<div class="faq-answer">\s*<p>([\s\S]*?)<\/p>/g)].map((x) => ({ q: decodeT(x[1].trim()), a: decodeT(x[2].replace(/<[^>]+>/g, "").trim()) }));
     const crumbs = [{ name: "Home", href: "/" }, { name: "Our Services", href: "/services/" }, { name: nice, href: url }];
     const title = m ? m.metaTitle : `${decodeT(L.title).replace(/\s*-\s*Locksmith Express MK$/, "")} | Locksmith Express MK`;
-    const desc = m ? m.metaDesc : (L.desc || `${nice} from Locksmith Express MK — 24/7 mobile automotive locksmith service in Springfield and Western Massachusetts. Call (413) 433-1135.`);
+    const desc = m ? m.metaDesc : (L.desc || `${nice} from Locksmith Express MK — 24/7 mobile automotive locksmith service across Massachusetts and Connecticut. Call (413) 433-1135.`);
     const cur = { "residential-locksmith": "residential", "commercial-locksmith": "commercial", "automotive-locksmith": "automotive" }[slug] || "";
-    emit(url, head({ title, desc, url, jsonld: [crumbsLd(crumbs), { "@context": "https://schema.org", "@type": "Service", name: nice, serviceType: nice, provider: { "@id": biz.url + "/#business" }, areaServed: MA.map((l) => ({ "@type": "City", name: `${l.city}, MA` })) }, ...(faqs.length ? [faqLd(faqs)] : [])] }) + page({ cur, body: main, bodyClass: "single single-service" }), { title: nice });
+    emit(url, head({ title, desc, url, jsonld: [crumbsLd(crumbs), { "@context": "https://schema.org", "@type": "Service", name: nice, serviceType: nice, provider: { "@id": biz.url + "/#business" }, areaServed: [{ "@type": "State", name: "Massachusetts" }, { "@type": "State", name: "Connecticut" }] }, ...(faqs.length ? [faqLd(faqs)] : [])] }) + page({ cur, body: main, bodyClass: "single single-service" }), { title: nice });
   }
   // archive
   const more = (fix(LEG("services-2").main).match(/<article id="post-\d+" class="service-card[\s\S]*?<\/article>/g) || []).join("\n");
@@ -291,60 +329,89 @@ function servicePages() {
 /* ================= AREAS ================= */
 function areas() {
   const crumbs = [{ name: "Home", href: "/" }, { name: "Areas We Serve", href: "/areas/" }];
-  const body = `<main id="primary" class="site-main homepage" role="main">${pageHero("Areas We Serve", crumbs)}${coverageSection(MA, { extra: `<p class="coverage-note">Connecticut: we also provide mobile service in parts of Connecticut near our Massachusetts base. <a href="/areas/connecticut/">See Connecticut coverage</a>.</p>` })}${mapSection()}${WHY_SEC}${EMERGENCY}</main>`;
-  emit("/areas/", head({ title: "Areas We Serve | Springfield & Western Massachusetts Locksmith | Locksmith Express MK", desc: "Locksmith Express MK mobile locksmith service areas: Springfield, Chicopee, Holyoke, Westfield, West Springfield, Agawam and more in Western Massachusetts, plus Connecticut.", url: "/areas/", jsonld: [crumbsLd(crumbs)] }) + page({ cur: "areas", body, bodyClass: "page" }), { title: "Areas We Serve" });
-
-  // Massachusetts
-  let c = [{ name: "Home", href: "/" }, { name: "Areas We Serve", href: "/areas/" }, { name: "Massachusetts", href: "/areas/massachusetts/" }];
-  const maFaqs = [{ q: "Which Massachusetts communities do you serve?", a: `Our Massachusetts service areas are ${MA.map((l) => l.city).join(", ")}. Call to confirm availability for your address.` }, { q: "Do response times differ across Massachusetts?", a: "Yes. Time depends on technician availability, distance and traffic, and hill towns can be farther from Springfield. Call for an estimated response time." }, faqData.items["247"], faqData.items.ownership];
-  emit("/areas/massachusetts/", head({ title: "24/7 Locksmith in Western Massachusetts | Locksmith Express MK", desc: "Mobile residential, commercial and automotive locksmith service across Springfield and Western Massachusetts, 24/7. Call (413) 433-1135.", url: "/areas/massachusetts/", jsonld: [crumbsLd(c), faqLd(maFaqs)] }) + page({ body: `<main id="primary" class="site-main homepage" role="main">
-${heroSection({ h1: "Professional Locksmith Services in Massachusetts", sub: "Locked out? Need a key replacement? Locksmith Express MK provides mobile residential, commercial and automotive locksmith help across Springfield and Western Massachusetts, 24/7.", form: cf7Form({ state: "MA", source: "/areas/massachusetts/", name: "Massachusetts Quote" }) })}
-${coverageSection(MA)}${mapSection()}${SERVICES_SEC}${WHY_SEC}${faqSection(maFaqs, { title: "Massachusetts Locksmith FAQ" })}</main>`, bodyClass: "page" }), { title: "Massachusetts" });
-
-  // Connecticut
-  c = [{ name: "Home", href: "/" }, { name: "Areas We Serve", href: "/areas/" }, { name: "Connecticut", href: "/areas/connecticut/" }];
-  const ctFaqs = [{ q: "Which Connecticut towns do you serve?", a: "We provide mobile service in parts of Connecticut near our Massachusetts base. Please call (413) 433-1135 or send your ZIP code so we can confirm your address." }, { q: "Do you cover all of Connecticut?", a: "No. We do not claim statewide coverage. Contact us to find out whether your location is within our service area." }, faqData.items["247"]];
-  emit("/areas/connecticut/", head({ title: "Mobile Locksmith Services in Connecticut | Locksmith Express MK", desc: "Contact Locksmith Express MK for residential, commercial and automotive locksmith assistance in our Connecticut service areas near Springfield, MA.", url: "/areas/connecticut/", jsonld: [crumbsLd(c), faqLd(ctFaqs)] }) + page({ body: `<main id="primary" class="site-main homepage" role="main">
-${heroSection({ h1: "Mobile Locksmith Services in Connecticut", sub: "Locksmith Express MK provides mobile locksmith help in parts of Connecticut near our Springfield, MA base. Tell us your address or ZIP code and we will confirm coverage and an estimated response time.", form: cf7Form({ state: "CT", source: "/areas/connecticut/", name: "Connecticut Quote" }) })}
-${SERVICES_SEC}${HOW_SEC}${faqSection(ctFaqs, { title: "Connecticut Locksmith FAQ" })}</main>`, bodyClass: "page" }), { title: "Connecticut" });
-
-  for (const l of MA) cityPage(l);
+  const body = `<main id="primary" class="site-main homepage" role="main">${pageHero("Areas We Serve", crumbs)}
+${homeCoverage({ sub: "Massachusetts &amp; Connecticut", title: "Popular Service Areas" })}
+${townDirectory(towns, { sub: `ALL ${N_MA + N_CT} CITIES &amp; TOWNS`, title: "Find Your Town", desc: "We provide mobile locksmith service in every city and town in Massachusetts and Connecticut. Search for yours below.", showState: true })}
+${mapSection()}${EMERGENCY}${GBP_SEC}</main>`;
+  emit("/areas/", head({ title: "Areas We Serve | Every Town in MA & CT | Locksmith Express MK", desc: `Locksmith Express MK provides 24/7 mobile locksmith service in all ${N_MA} Massachusetts cities and towns and all ${N_CT} Connecticut towns. Find your town or call (413) 433-1135.`, url: "/areas/", jsonld: [crumbsLd(crumbs)] }) + page({ cur: "areas", body, bodyClass: "page" }), { title: "Areas We Serve" });
+  statePage("MA"); statePage("CT");
+  for (const t of towns) townPage(t);
 }
 
-function cityPage(l) {
-  const url = cityUrl(l);
-  const crumbs = [{ name: "Home", href: "/" }, { name: "Areas We Serve", href: "/areas/" }, { name: "Massachusetts", href: "/areas/massachusetts/" }, { name: `${l.city}, MA`, href: url }];
-  const near = l.nearbyCities.map((n) => MA.find((m) => m.city === n)).filter(Boolean);
-  const faqs = [l.localFaq, faqData.items["247"], faqData.items.arrival, faqData.items.ownership];
+function statePage(st) {
+  const ma = st === "MA", name = ma ? "Massachusetts" : "Connecticut", url = `/areas/${name.toLowerCase()}/`, list = byState(st), feat = ma ? FEAT_MA : FEAT_CT;
+  const crumbs = [{ name: "Home", href: "/" }, { name: "Areas We Serve", href: "/areas/" }, { name, href: url }];
+  const faqs = [
+    { q: `Which ${name} towns do you serve?`, a: `We provide mobile locksmith service in all ${list.length} ${ma ? "cities and towns" : "towns"} in ${name}. Find your town on this page, or call (413) 433-1135 to confirm availability for your address.` },
+    { q: `How quickly can you reach me in ${name}?`, a: `We are based in the Springfield, MA area. Arrival time depends on distance, traffic and technician availability — communities near Springfield are usually fastest. Call for an estimated arrival time.` },
+    faqData.items["247"], faqData.items.ownership,
+  ];
+  const body = `<main id="primary" class="site-main homepage" role="main">
+${heroSection({ crumbs, badge: `Serving all ${list.length} ${name} ${ma ? "cities &amp; towns" : "towns"}`, h1: `24/7 Locksmith Services in ${name}`, sub: `Locked out? Need a key replacement? Locksmith Express MK provides mobile residential, commercial and automotive locksmith help in every ${ma ? "city and town" : "town"} in ${name}, 24 hours a day.`, form: cf7Form({ state: st, source: url, name: `${name} Quote` }) })}
+${coverageSection([{ state: name, list: feat, more: { href: "#all-towns", label: `See all ${list.length} ${ma ? "cities &amp; towns" : "towns"}` } }], { sub: "Popular Areas", title: `Popular ${name} Service Areas` })}
+${townDirectory(list, { sub: `ALL ${list.length} ${name.toUpperCase()} ${ma ? "CITIES &amp; TOWNS" : "TOWNS"}`, title: "Find Your Town", desc: `Every ${ma ? "city and town" : "town"} in ${name}, grouped by ${ma ? "county" : "planning region"}. Tap yours for local service details.` })}
+${mapSection()}${SERVICES_SEC}${EMERGENCY}${faqSection(faqs, { title: `${name} Locksmith FAQ` })}</main>`;
+  emit(url, head({ title: `24/7 Locksmith in ${name} | All ${list.length} ${ma ? "Cities & Towns" : "Towns"} | Locksmith Express MK`, desc: `Mobile residential, commercial and automotive locksmith service in every ${ma ? "city and town" : "town"} in ${name}, 24/7. Find your town or call (413) 433-1135.`, url, jsonld: [crumbsLd(crumbs), faqLd(faqs)] }) + page({ cur: "areas", body, bodyClass: "page" }), { title: name });
+}
+
+const NEEDS = ["Home and apartment lockouts", "Car lockouts and lost car keys", "Rekeying locks after a move", "Lock changes and deadbolt installs", "Business lock repair and master keys", "Keypad and smart lock installation", "Broken key extraction", "Safe opening and repair"];
+const TOWN_IMGS = ["lockout-service", "Residencial", "automotive-locksmith", "lock-changing", "re-key", "key-pad-install", "commercial", "car-key-programming"];
+const hashOf = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function distanceLine(t) {
+  if (ISLAND_COUNTIES.includes(t.county)) return `${t.city} is an island community about ${t.dist} miles ${t.dir} of our Springfield-area base, so service needs to be arranged in advance &mdash; call us to plan your visit.`;
+  if (t.dist <= 6) return `${t.city} is right next to our Springfield-area base, which makes it one of our fastest-response areas.`;
+  if (t.dist <= 30) return `${t.city} is about ${t.dist} miles ${t.dir} of our Springfield-area base, well within our regular service range.`;
+  if (t.dist <= 70) return `${t.city} is about ${t.dist} miles ${t.dir} of our Springfield-area base &mdash; call and we&rsquo;ll give you an arrival estimate before we head out.`;
+  return `${t.city} is about ${t.dist} miles ${t.dir} of our Springfield-area base, so please call first to confirm availability and timing for your address.`;
+}
+function townPage(t) {
+  const rich = t.st === "MA" ? locations.find((l) => l.active && l.stateCode === "MA" && l.slug === t.slug) : null;
+  const url = t.url, place = `${t.city}, ${t.st}`, h = hashOf(t.st + t.slug);
+  const crumbs = [{ name: "Home", href: "/" }, { name: "Areas We Serve", href: "/areas/" }, { name: t.state, href: `/areas/${t.state.toLowerCase()}/` }, { name: place, href: url }];
+  const needs = rich ? rich.needs.slice(0, 4) : [0, 1, 2, 3].map((i) => NEEDS[(h + i * 3) % NEEDS.length]);
+  const img = TOWN_IMGS[h % TOWN_IMGS.length];
+  const nearTxt = t.near.slice(0, 5).map((n) => n.t.city).join(", ");
+  const intro = rich ? esc(rich.localDescription) : `${esc(t.city)} is a ${t.kind} in ${esc(t.county)}, ${t.state}, in ${esc(t.region)}. Locksmith Express MK is a mobile locksmith &mdash; we come to your home, business or vehicle in ${esc(t.city)} for lockouts, rekeying, lock changes, car keys and security upgrades.`;
+  const faqs = [
+    ...(rich ? [rich.localFaq] : []),
+    { q: `Do you provide locksmith service in ${place}?`, a: `Yes. Locksmith Express MK provides 24/7 mobile locksmith service in ${t.city}, ${t.state}. ${distanceLine(t).replace(/&mdash;/g, "—").replace(/&rsquo;/g, "’")}` },
+    { q: `What locksmith services are available in ${t.city}?`, a: `Home, car and business lockouts, lock rekeying, lock changes and repairs, deadbolt and keypad installation, car key replacement and programming, broken key extraction and safe service.` },
+    { q: `Which towns near ${t.city} do you also serve?`, a: `We also serve nearby ${nearTxt} — and every other city and town in Massachusetts and Connecticut.` },
+    faqData.items["247"], faqData.items.ownership,
+  ];
+  const facts = [["fas fa-map-marker-alt", t.state === "Connecticut" ? "Region" : "County", esc(t.county.replace(" Planning Region", ""))], ["fas fa-route", "From Springfield", t.dist <= 6 ? "Next door" : `~${t.dist} mi ${t.dir}`], ["fas fa-clock", "Availability", "24/7, every day"], ["fas fa-truck", "Service type", "Mobile &mdash; we come to you"]];
   const local = `<section class="about-section section-padding" id="about"><div class="container">
-  ${sectionHeader(`${l.city.toUpperCase()}, MASSACHUSETTS`, `Your Local Locksmith in ${l.city}`)}
+  ${sectionHeader(`${esc(t.city.toUpperCase())}, ${t.state.toUpperCase()}`, `Your Local Locksmith in ${esc(t.city)}`)}
+  <div class="town-facts">${facts.map(([i, k, v]) => `<div class="town-fact"><i class="${i}" aria-hidden="true"></i><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
   <div class="about-content-grid">
-    <div class="about-image-wrapper"><div class="about-image-container"><img width="1024" height="683" src="/assets/legacy/2024/11/lockout-service-1024x683.webp" class="about-image" alt="Locksmith opening a locked door in ${esc(l.city)}, MA" loading="lazy" decoding="async"><div class="about-badge"><div class="badge-content"><i class="fas fa-shield-alt" aria-hidden="true"></i><span>24/7</span><span>Service</span></div></div></div></div>
-    <div class="about-text-wrapper"><p class="about-description">Mobile Locksmith Service in ${esc(l.city)}, MA</p><p class="about-extra-text">${esc(l.localDescription)}</p>
-      <div class="about-features-grid">${l.needs.slice(0, 4).map((n) => `<div class="about-feature-item"><div class="feature-icon"><i class="fas fa-check" aria-hidden="true"></i></div><span class="feature-text">${esc(n)}</span></div>`).join("")}</div>
-      ${l.kind === "rural" ? `<p class="about-extra-text">${esc(l.city)} is farther from our Springfield-area base than most communities, so response times can be longer. Call ${PHONE} for an estimated time.</p>` : ""}
-      <div class="about-cta"><a href="tel:${TEL}" class="about-btn" data-track="phone_click" data-cta="city-about"><i class="fas fa-phone-alt" aria-hidden="true"></i><span>Call ${PHONE}</span></a></div></div>
+    <div class="about-image-wrapper"><div class="about-image-container"><img width="1024" height="683" src="/assets/legacy/2024/11/${img}-1024x683.webp" class="about-image" alt="Mobile locksmith service in ${esc(place)}" loading="lazy" decoding="async"><div class="about-badge"><div class="badge-content"><i class="fas fa-shield-alt" aria-hidden="true"></i><span>24/7</span><span>Service</span></div></div></div></div>
+    <div class="about-text-wrapper"><p class="about-description">Mobile Locksmith Service in ${esc(place)}</p><p class="about-extra-text">${intro}</p><p class="about-extra-text">${distanceLine(t)}</p>
+      <div class="about-features-grid">${needs.map((n) => `<div class="about-feature-item"><div class="feature-icon"><i class="fas fa-check" aria-hidden="true"></i></div><span class="feature-text">${esc(n)}</span></div>`).join("")}</div>
+      <div class="about-cta"><a href="tel:${TEL}" class="about-btn" data-track="phone_click" data-cta="town-about"><i class="fas fa-phone-alt" aria-hidden="true"></i><span>Call ${PHONE}</span></a></div></div>
   </div></div></section>`;
   const body = `<main id="primary" class="site-main homepage" role="main">
-${heroSection({ h1: `Locksmith in ${l.city}, MA &mdash; We&rsquo;ve Got You Covered!`, sub: `Locked out? Need a key replacement? Locksmith Express MK provides 24/7 mobile locksmith help for homes, businesses and vehicles in ${esc(l.city)}, Massachusetts.`, form: cf7Form({ city: l.city, state: "MA", source: url, name: `${l.city} Quote` }) })}
-${SERVICES_SEC.replace(/<h2 class="section-title">[\s\S]*?<\/h2>/, `<h2 class="section-title">Locksmith Services in ${esc(l.city)}, MA</h2>`)}
+${heroSection({ crumbs, badge: `Technicians available 24/7 &middot; Serving ${esc(place)}`, h1: `Locksmith in ${esc(place)} &mdash; We&rsquo;ve Got You Covered!`, sub: `Locked out? Need a key replacement? Locksmith Express MK provides 24/7 mobile locksmith help for homes, businesses and vehicles in ${esc(t.city)}, ${t.state}.`, form: cf7Form({ city: t.city, state: t.st, source: url, name: `${t.city} Quote` }) })}
+${SERVICES_SEC.replace(/<h2 class="section-title">[\s\S]*?<\/h2>/, `<h2 class="section-title">Locksmith Services in ${esc(place)}</h2>`)}
 ${local}
-${WHY_SEC}${EMERGENCY}${HOW_SEC}
-${faqSection(faqs, { title: `${esc(l.city)} Locksmith FAQ` })}
-${near.length ? coverageSection(near, { sub: "Nearby Areas", title: `Also Serving Near ${esc(l.city)}` }).replace(' id="coverage"', "") : ""}
+${EMERGENCY}${WHY_SEC}
+${coverageSection([{ state: `Near ${esc(t.city)}`, list: t.near.map((n) => n.t), badge: (o) => `${t.near.find((n) => n.t === o).d} mi away` }], { sub: "Nearby Areas", title: `Also Serving Near ${esc(t.city)}`, id: "" })}
+${mapSection({ focus: url, sub: "LOCAL MAP", title: `${esc(t.city)} &amp; Surrounding Towns`, desc: `${esc(t.city)} is highlighted &mdash; tap any dot to see another town we serve.` })}
+${faqSection(faqs, { title: `${esc(t.city)} Locksmith FAQ` })}
 </main>`;
-  emit(url, head({ title: l.seoTitle, desc: l.metaDescription, url, jsonld: [crumbsLd(crumbs), faqLd(faqs), { "@context": "https://schema.org", "@type": "Service", name: `Locksmith services in ${l.city}, MA`, provider: { "@id": biz.url + "/#business" }, areaServed: { "@type": "City", name: `${l.city}, MA` } }] }) + page({ cur: "areas", body, bodyClass: "page" }), { title: `${l.city}, MA` });
+  const title = rich ? rich.seoTitle : `Locksmith in ${place} | 24/7 Mobile Locksmith | Locksmith Express MK`;
+  const desc = rich ? rich.metaDescription : `Need a locksmith in ${t.city}, ${t.state}? Locksmith Express MK provides 24/7 mobile lockouts, rekeying, lock changes, car keys and commercial locksmith service in ${t.city}. Call (413) 433-1135.`;
+  emit(url, head({ title, desc, url, jsonld: [crumbsLd(crumbs), faqLd(faqs), { "@context": "https://schema.org", "@type": "Service", name: `Locksmith services in ${place}`, serviceType: "Locksmith", provider: { "@id": biz.url + "/#business" }, areaServed: { "@type": "City", name: place, containedInPlace: { "@type": "State", name: t.state } } }] }) + page({ cur: "areas", body, bodyClass: "page" }), { title: place });
 }
 
 /* ================= AD LANDING PAGES ================= */
 function lpPage(c) {
   const url = `/lp/${c.slug}/`;
-  const near = [c.city, ...(locations.find((l) => l.city === c.city)?.nearbyCities || [])].map((n) => MA.find((m) => m.city === n)).filter(Boolean);
+  const base = towns.find((t) => t.st === "MA" && t.city === c.city); const near = base ? [base, ...base.near.slice(0, 7).map((n) => n.t)] : FEAT_MA;
   const body = `<main id="primary" class="site-main homepage" role="main">
 ${heroSection({ h1: c.title, sub: c.sub, features: c.bullets.slice(0, 3), formTitle: "Request Assistance", form: cf7Form({ city: c.city, state: c.state, service: c.service, kind: c.formKind === "carkey" ? "carkey" : "general", source: url, name: c.title, btn: "Request Assistance" }) }).replace('href="#services" class="hero-btn hero-btn-secondary"><span>Our Services</span>', 'href="#quote" class="hero-btn hero-btn-secondary lp-quote"><span>Request Assistance</span>')}
 ${WHY_SEC}${HOW_SEC}
 ${faqSection(c.faqs, { title: "Quick Answers" })}
-${coverageSection(near, { sub: "Coverage", title: `Serving ${esc(c.city)}, MA &amp; Nearby` })}
+${coverageSection([{ state: "Massachusetts", list: near }], { sub: "Coverage", title: `Serving ${esc(c.city)}, MA &amp; Nearby` })}
 </main>`;
   emit(url, head({ title: c.metaTitle, desc: c.sub, url, robots: "noindex, follow", jsonld: [faqLd(c.faqs)] }) + page({ body, bodyClass: "page lp", lp: true }), { indexable: false, kind: "lp" });
 }
@@ -360,12 +427,12 @@ function infoPages() {
   <div class="about-cta"><a href="tel:${TEL}" class="about-btn" data-track="phone_click" data-cta="about-page"><i class="fas fa-phone-alt" aria-hidden="true"></i><span>Contact Us Now</span></a></div></div></div></div></section>`;
   const aboutWhy = `<section class="why-section section-padding" id="why-choose-us"><div class="why-overlay"></div><div class="container">${sectionHeader("EXPERIENCED LOCKSMITHS YOU CAN RELY ON", "Expert Locksmith Solutions, Whenever You Need", "Locksmith Express MK is committed to superior locksmith services for homes, businesses and vehicles.")}
   <div class="why-grid">${[["verified", "Trustworthy Experts", "Our team brings years of knowledge and expertise to each job, so you receive the ideal solution."], ["license", "Advanced Technology", "We use the latest technology and tools to deliver efficient, accurate and quick solutions."], ["24fps_select", "Always Available", "With 24/7 availability, our locksmiths are ready to help you anytime you need us."], ["call", "Customized Solutions", "We assess your locks and security requirements to suggest the best solution for you."]].map(([i, t, d]) => `<div class="why-card"><div class="why-icon"><img src="/assets/legacy/2026/03/${i}_60dp_FFFFFF_FILL0_wght400_GRAD0_opsz48${i === "license" ? "-1" : ""}.png" width="60" height="60" class="why-icon-image" alt="" loading="lazy" decoding="async"></div><h3 class="why-title">${t}</h3><p class="why-desc">${d}</p></div>`).join("")}</div></div></section>`;
-  emit("/about/", head({ title: "About Locksmith Express MK | 24/7 Locksmith in Springfield, MA", desc: "Locksmith Express MK offers a comprehensive range of 24/7 residential, commercial and automotive locksmith services across Springfield and Western Massachusetts.", url: "/about/", jsonld: [crumbsLd(crumbs)] }) + page({ body: `<main id="primary" class="site-main homepage static-page" role="main">${pageHero("About", crumbs)}${aboutIntro}${SERVICES_SEC}${aboutWhy}${STATS_SEC}${EMERGENCY}${TESTI_SEC}</main>`, bodyClass: "page" }), { title: "About" });
+  emit("/about/", head({ title: "About Locksmith Express MK | 24/7 Locksmith in Springfield, MA", desc: "Locksmith Express MK offers a comprehensive range of 24/7 residential, commercial and automotive locksmith services across Massachusetts and Connecticut.", url: "/about/", jsonld: [crumbsLd(crumbs)] }) + page({ body: `<main id="primary" class="site-main homepage static-page" role="main">${pageHero("About", crumbs)}${aboutIntro}${SERVICES_SEC}${aboutWhy}${STATS_SEC}${EMERGENCY}${TESTI_SEC}${GBP_SEC}</main>`, bodyClass: "page" }), { title: "About" });
 
   // Contact — legacy page with working form
   crumbs = [{ name: "Home", href: "/" }, { name: "Contact", href: "/contact/" }];
-  const C = swapForms(fix(LEG("contact").main), { source: "/contact/", name: "Contact Page" });
-  emit("/contact/", head({ title: "Contact Locksmith Express MK | Call (413) 433-1135", desc: "Contact Locksmith Express MK for 24/7 mobile locksmith service in Springfield and Western Massachusetts. Call (413) 433-1135 or request a quote online.", url: "/contact/", jsonld: [crumbsLd(crumbs)] }) + page({ cur: "contact", body: C, bodyClass: "page" }), { title: "Contact" });
+  const C = swapForms(fix(LEG("contact").main), { source: "/contact/", name: "Contact Page" }).replace(/<\/main>\s*$/, `${GBP_SEC}</main>`);
+  emit("/contact/", head({ title: "Contact Locksmith Express MK | Call (413) 433-1135", desc: "Contact Locksmith Express MK for 24/7 mobile locksmith service anywhere in Massachusetts and Connecticut. Call (413) 433-1135 or request a quote online.", url: "/contact/", jsonld: [crumbsLd(crumbs)] }) + page({ cur: "contact", body: C, bodyClass: "page" }), { title: "Contact" });
 
   // FAQ
   crumbs = [{ name: "Home", href: "/" }, { name: "FAQ", href: "/faq/" }];

@@ -109,18 +109,21 @@
     var s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
     s.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="; s.crossOrigin = "";
     s.onload = function () {
-      var L = window.L, pts = JSON.parse(mapEl.getAttribute("data-points"));
-      var map = L.map(mapEl, { scrollWheelZoom: false, attributionControl: true });
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
-      var bounds = [];
-      pts.forEach(function (p) {
-        if (!p.c) return; bounds.push(p.c);
-        var size = p.big ? 30 : 20;
-        var m = L.marker(p.c, { icon: L.divIcon({ className: "svc-pin", iconSize: [size, size] }), title: p.n, alt: p.n + " service area" }).addTo(map);
-        m.bindTooltip(p.n, { className: "svc-tip", direction: "top", offset: [0, -size / 2] });
-        m.on("click", function () { track("location_page_click", { city: p.n, state: "MA", cta_location: "map" }); location.href = p.u; });
-      });
-      if (bounds.length) map.fitBounds(bounds, { padding: [40, 40] });
+      fetch(mapEl.getAttribute("data-src")).then(function (r) { return r.json(); }).then(function (pts) {
+        var L = window.L, focus = mapEl.getAttribute("data-focus");
+        var map = L.map(mapEl, { scrollWheelZoom: false, attributionControl: true, preferCanvas: true });
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+        var bounds = [], here = null;
+        pts.forEach(function (p) {
+          bounds.push(p.c);
+          var me = focus && p.u === focus;
+          var m = L.circleMarker(p.c, { radius: me ? 13 : p.f ? 8 : 5, color: "#1f2937", weight: me ? 3 : p.f ? 2 : 1.2, fillColor: me ? "#FF6B35" : "#f5a623", fillOpacity: me ? 1 : p.f ? 0.95 : 0.8 }).addTo(map);
+          m.bindTooltip(p.n, { className: "svc-tip", direction: "top", permanent: !!me, offset: [0, -6] });
+          if (!me) m.on("click", function () { track("location_page_click", { city: p.n, cta_location: "map" }); location.href = p.u; });
+          if (me) here = p;
+        });
+        if (here) map.setView(here.c, 10); else map.fitBounds(bounds, { padding: [30, 30] });
+      }).catch(function () {});
     };
     document.head.appendChild(s);
   }
@@ -130,6 +133,33 @@
       mo.observe(mapEl);
     } else loadMap();
   }
+
+  /* ---------- town finder (areas + state pages) ---------- */
+  $$("[data-town-filter]").forEach(function (input) {
+    var root = input.closest(".town-directory"), cards = $$("[data-county]", root), count = $("[data-town-count]", root), empty = $("[data-town-empty]", root), total = $$("li", root).length;
+    var norm = function (v) { return v.toLowerCase().replace(/[^a-z0-9]/g, ""); };
+    input.addEventListener("input", function () {
+      var q = norm(input.value), shown = 0;
+      if (q && root.classList.contains("is-collapsed")) root.classList.add("is-open");
+      cards.forEach(function (card) {
+        var any = false;
+        $$("li", card).forEach(function (li) { var ok = !q || norm(li.textContent).indexOf(q) > -1; li.hidden = !ok; if (ok) { any = true; shown++; } });
+        card.hidden = !any;
+      });
+      count.textContent = (q ? shown + " of " + total : total) + " towns";
+      empty.hidden = shown > 0;
+    });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") { var a = $("li:not([hidden]) a", root); if (a) location.href = a.getAttribute("href"); } });
+  });
+
+  $$("[data-town-expand]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var root = btn.closest(".town-directory"), open = !root.classList.contains("is-open");
+      root.classList.toggle("is-open", open); btn.setAttribute("aria-expanded", String(open));
+      $("span", btn).textContent = open ? "Show fewer towns" : "Show all " + $$("li", root).length + " towns";
+      if (!open) root.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+    });
+  });
 
   /* ---------- quote forms → /api/contact/ ---------- */
   var digits = function (v) { return v.replace(/\D/g, ""); };
