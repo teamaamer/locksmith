@@ -167,6 +167,7 @@ ${body}
 ${footer({ lp })}
 </div>
 <script src="/js/site.js" defer></script>
+<script src="https://api.255adv.com/js/external-tracking.js" data-tracking-id="tk_ca63af770b3a4822be157439b6ece8fc"></script>
 </body>
 </html>`;
 }
