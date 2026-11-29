@@ -233,7 +233,7 @@
     items.forEach(function (el) { ro.observe(el); });
   }
   // Quote buttons: scroll to the form on this page, otherwise go to /contact/
-  $$("[data-quote]").forEach(function (a) { a.addEventListener("click", function (e) { var f = $(".lead-form input:not([type=hidden]):not(.hp)"); if (f) { e.preventDefault(); f.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }); setTimeout(function () { f.focus({ preventScroll: true }); }, 400); } }); });
+  $$("[data-quote]").forEach(function (a) { a.addEventListener("click", function (e) { var f = $(".lead-embed"); if (f) { e.preventDefault(); f.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } }); });
   // "Request Assistance" / quote links scroll to the nearest form
-  $$('a[href="#quote"]').forEach(function (a) { a.addEventListener("click", function (e) { var f = $(".lead-form input"); if (f) { e.preventDefault(); f.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }); f.focus({ preventScroll: true }); } }); });
+  $$('a[href="#quote"]').forEach(function (a) { a.addEventListener("click", function (e) { var f = $(".lead-embed"); if (f) { e.preventDefault(); f.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } }); });
 })();

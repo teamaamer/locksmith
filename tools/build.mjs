@@ -159,6 +159,7 @@ $1`)
   return (lp ? "" : qb) + ft2;
 }
 function page({ cur = "", body, bodyClass = "", lp = false }) {
+  const formJs = body.includes('class="lead-embed"') ? '\n<script src="https://api.255adv.com/js/form_embed.js"></script>' : "";
   return `<body class="${bodyClass} wp-custom-logo ltr">
 <div id="page" class="site">
 <a class="skip-link screen-reader-text" href="#primary">Skip to content</a>
@@ -166,7 +167,7 @@ ${header(cur, { lp })}
 ${body}
 ${footer({ lp })}
 </div>
-<script src="/js/site.js" defer></script>
+<script src="/js/site.js" defer></script>${formJs}
 <script src="https://api.255adv.com/js/external-tracking.js" data-tracking-id="tk_ca63af770b3a4822be157439b6ece8fc"></script>
 </body>
 </html>`;
@@ -174,27 +175,33 @@ ${footer({ lp })}
 
 /* ---------- quote form (Contact Form 7 markup so the theme styles it identically) ---------- */
 let formN = 0;
-function cf7Form({ service = "General Request", city = "", state = "", source = "", kind = "general", name = "Quote Request", btn = "Submit" } = {}) {
-  const p = `f${++formN}`;
-  const f = (label, nm, attrs, tag = "input") => `<p class="field"><label for="${p}-${nm}"> ${label}<br><span class="wpcf7-form-control-wrap">${tag === "textarea" ? `<textarea class="wpcf7-form-control wpcf7-textarea" id="${p}-${nm}" name="${nm}" ${attrs}></textarea>` : `<input class="wpcf7-form-control wpcf7-text" id="${p}-${nm}" name="${nm}" ${attrs}>`}</span></label><span class="err" id="${p}-${nm}-err" role="alert"></span></p>`;
-  return `<div class="wpcf7 lead-wrap" id="quote-${p}">
-<form class="wpcf7-form lead-form" data-form-name="${esc(name)}" data-city="${esc(city)}" data-state="${esc(state)}" data-source="${esc(source)}" novalidate>
-${f("Name", "full_name", 'type="text" autocomplete="name" maxlength="80" required')}
-${f("Email", "email", 'type="email" autocomplete="email" maxlength="120"')}
-${f("Phone Number", "phone", 'type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required')}
-${f("Zip Code", "zip", 'type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" required')}
-${kind === "carkey" ? f("Vehicle Year", "vehicle_year", 'type="text" inputmode="numeric" maxlength="4"') + f("Vehicle Make", "vehicle_make", 'type="text" maxlength="40"') + f("Vehicle Model", "vehicle_model", 'type="text" maxlength="40"') : ""}
-${f("How Can We Help?", "message", 'cols="40" rows="10" maxlength="2000"', "textarea")}
-<input type="hidden" name="service" value="${esc(service)}">
-<input class="hp" type="text" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true">
-<p class="consent"><label><input type="checkbox" name="sms_consent" value="yes"><span>I agree to receive calls and text messages from Locksmith Express MK about my request. Msg &amp; data rates may apply. Reply STOP to opt out. <a href="/privacy-policy/">Privacy Policy</a></span></label></p>
-<p><input class="wpcf7-form-control wpcf7-submit" type="submit" value="${esc(btn)}"></p>
-<p class="form-status" role="status" aria-live="polite"></p>
-</form>
-<div class="form-success" role="status" aria-live="polite" hidden tabindex="-1"><i class="fas fa-check-circle" aria-hidden="true"></i><h4>Request received<span class="success-name"></span>!</h4><p>Thank you. Our team will contact you shortly. Locked out right now? Call us directly.</p><a class="hero-btn hero-btn-primary" href="tel:${TEL}" data-track="phone_click" data-cta="form-success"><i class="fas fa-phone-alt" aria-hidden="true"></i><span>Call ${PHONE}</span></a></div>
-</div>`;
+// Quote form = 255adv (LeadConnector) embedded form. Same form on every page; one embed per page.
+const FORM_ID = "Pu5Xz1CX7yHzdmMQc0ys";
+function cf7Form() {
+  return `<div class="lead-embed" id="quote"><div class="lead-embed-in">
+<iframe
+    src="https://api.255adv.com/widget/form/${FORM_ID}"
+    style="width:100%;height:793px;border:none;border-radius:0px"
+    id="inline-${FORM_ID}"
+    data-layout="{'id':'INLINE'}"
+    data-trigger-type="alwaysShow"
+    data-trigger-value=""
+    data-activation-type="alwaysActivated"
+    data-activation-value=""
+    data-deactivation-type="neverDeactivate"
+    data-deactivation-value=""
+    data-form-name="Form 0"
+    data-height="793"
+    data-layout-iframe-id="inline-${FORM_ID}"
+    data-form-id="${FORM_ID}"
+    data-cookie-consent="true"
+    data-cookie-consent-provider="auto"
+    title="Get a Free Quote"
+    loading="lazy">
+</iframe>
+</div></div>`;
 }
-const swapForms = (html, opts) => html.replace(/<div class="wpcf7 no-js"[\s\S]*?<\/form>\s*<\/div>/g, () => cf7Form(opts));
+const swapForms = (html) => { let n = 0; return html.replace(/<div class="wpcf7 no-js"[\s\S]*?<\/form>\s*<\/div>/g, () => (n++ ? "" : cf7Form())); };
 
 /* ---------- legacy homepage sections, reused across pages ---------- */
 const HOME = fix(LEG("home").main);

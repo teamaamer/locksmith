@@ -208,6 +208,20 @@ a.location-card .location-name { color: #fff; }
 .town-directory.is-open .town-expand-btn i { transform: rotate(180deg); }
 .town-directory { background: #f8f9fa; }
 
+/* 255adv embedded quote form */
+/* The form shows dark labels below 480px wide and white labels from 480px up, so the card background follows its width. */
+.lead-embed { container-type: inline-size; scroll-margin-top: 140px; }
+.lead-embed-in { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
+.lead-embed iframe { display: block; width: 100%; min-height: 600px; }
+@container (min-width: 480px) {
+  .lead-embed-in { background: #2C3E50; padding: .5rem 0; }
+  .hero-form .lead-embed-in { background: transparent; box-shadow: none; }
+}
+.hero-form { padding: 2rem !important; }
+.hero-form .form-title { margin-bottom: 1.25rem !important; }
+.cf7-wrapper .lead-embed, .page-entry-content .lead-embed { box-shadow: none; border: 1px solid #e5e7eb; }
+@media (max-width: 767px) { .hero-form { padding: 1.25rem !important; } }
+
 /* Footer Google badge */
 .footer-gbp { display: inline-flex; align-items: center; gap: .6rem; margin-top: .75rem; padding: .55rem .9rem; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); color: #fff !important; text-decoration: none; transition: background .2s; }
 .footer-gbp:hover { background: rgba(255, 255, 255, .12); }
