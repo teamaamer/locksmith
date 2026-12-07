@@ -25,6 +25,34 @@
     track(a.dataset.track, { cta_location: a.dataset.cta || "", city: a.dataset.city || "", state: a.dataset.state || "" });
   });
 
+  /* ---------- Meta Pixel conversions (PageView is sent by the base code in <head>) ----------
+     No personal data is ever passed to Meta: only the event name, a fixed content label and an event ID. */
+  function metaEvent(name, label) {
+    if (typeof window.fbq !== "function") return;
+    var id = name.toLowerCase() + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    window.fbq("track", name, { content_name: label }, { eventID: id });
+  }
+  // Contact: any phone link or call button (every one is a tel: link). One event per tap; repeat taps within 2 s are ignored.
+  var lastCall = 0;
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest('a[href^="tel:"]')) return;
+    var now = Date.now(); if (now - lastCall < 2000) return; lastCall = now;
+    metaEvent("Contact", "Phone Call");
+  });
+  // Lead: the 255adv quote form (cross-origin iframe) posts ["set-sticky-contacts", "embedded_iframe_<id>", …] to this page
+  // only from its successful-submission handler. We read nothing but that marker (never the contact data the form also posts),
+  // accept it only from our own form iframes, and fire at most one Lead per page view.
+  var FORM_ORIGIN = "https://api.255adv.com", leadSent = false;
+  window.addEventListener("message", function (e) {
+    if (leadSent || e.origin !== FORM_ORIGIN) return;
+    var d = e.data;
+    if (!Array.isArray(d) || d[0] !== "set-sticky-contacts" || typeof d[1] !== "string" || d[1].indexOf("embedded_iframe_") !== 0) return;
+    var fromOurForm = $$(".lead-embed iframe").some(function (f) { return f.contentWindow === e.source; });
+    if (!fromOurForm) return;
+    leadSent = true;
+    metaEvent("Lead", "Quote Form");
+  });
+
   /* ---------- mobile menu (legacy classes: .menu-toggle.active / .main-navigation.toggled) ---------- */
   var nav = $(".main-navigation"), toggle = $(".menu-toggle"), header = $(".main-header");
   function setMenu(open) {

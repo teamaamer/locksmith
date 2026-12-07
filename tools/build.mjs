@@ -4,6 +4,7 @@
 // (mirrored by tools/mirror-legacy.mjs) and extended with city, state, area and ad landing pages.
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { biz, services, locations, faqData, campaigns, esc, write, ROOT } from "./lib.mjs";
 import { towns, byState, groupByCounty, ISLAND_COUNTIES } from "./towns.mjs";
 
@@ -30,6 +31,7 @@ const cssList = JSON.parse(fs.readFileSync(path.join(ROOT, "data/legacy/css.json
 const bundle = [...cssList.map((f) => `/* ${f} */\n` + fs.readFileSync(path.join(ROOT, "css/legacy", f), "utf8")), "/* customizer */\n" + fs.readFileSync(path.join(ROOT, "css/legacy/customizer.css"), "utf8"), "/* site additions */\n" + fs.readFileSync(path.join(ROOT, "css/site.css"), "utf8")].join("\n\n");
 write("css/theme.css", bundle);
 const cssVer = Buffer.from(String(bundle.length)).toString("base64url").slice(0, 8);
+const jsVer = crypto.createHash("sha1").update(fs.readFileSync(path.join(ROOT, "js/site.js"))).digest("hex").slice(0, 8);
 
 /* ---------- text fixes applied to all legacy markup ---------- */
 const fix = (h) => h
@@ -187,7 +189,7 @@ ${header(cur, { lp })}
 ${body}
 ${footer({ lp })}
 </div>
-<script src="/js/site.js" defer></script>${formJs}
+<script src="/js/site.js?v=${jsVer}" defer></script>${formJs}
 <script src="https://api.255adv.com/js/external-tracking.js" data-tracking-id="tk_ca63af770b3a4822be157439b6ece8fc"></script>
 </body>
 </html>`;
