@@ -59,6 +59,25 @@ function head({ title, desc, url, robots = "index, follow, max-image-preview:lar
   const gtag = t.ga4 || t.googleAds
     ? `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());${t.ga4 ? `gtag('config','${t.ga4}');` : ""}${t.googleAds ? `gtag('config','${t.googleAds}');` : ""}addEventListener('load',function(){setTimeout(function(){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${t.ga4 || t.googleAds}';document.head.appendChild(s)},2000)})</script>`
     : "";
+  const metaPixel = t.metaPixel
+    ? `<!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '${t.metaPixel}');
+fbq('track', 'PageView');
+</script>
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=${t.metaPixel}&ev=PageView&noscript=1"
+/></noscript>
+<!-- End Meta Pixel Code -->`
+    : "";
   const full = biz.url + url;
   return `<!doctype html>
 <html lang="en-US">
@@ -92,6 +111,7 @@ function head({ title, desc, url, robots = "index, follow, max-image-preview:lar
   <link rel="stylesheet" href="/css/theme.css?v=${cssVer}">
   ${jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join("\n  ")}
   ${gtag}
+  ${metaPixel}
 </head>`;
 }
 

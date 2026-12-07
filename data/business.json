@@ -15,7 +15,8 @@
     "_note": "IDs copied from the current live website's own gtag tags. Confirm with client before launch.",
     "ga4": "G-EKMMEP77NM",
     "googleAds": "AW-18069138786",
-    "gtm": ""
+    "gtm": "",
+    "metaPixel": "1707333507401984"
   },
   "social": { "instagram": "", "facebook": "" },
   "verified": {
