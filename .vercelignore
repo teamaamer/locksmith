@@ -1,8 +1,5 @@
 assets/images/locksmith/newimages
 design-references
 docs
-tools
-data
 server.mjs
 .env.example
-css/legacy

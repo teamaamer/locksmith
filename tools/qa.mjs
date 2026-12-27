@@ -1,7 +1,7 @@
 // Static QA: node tools/qa.mjs — checks internal links/images, titles, descriptions, H1s, canonicals, alt text.
 import fs from "node:fs"; import path from "node:path";
 import { ROOT } from "./lib.mjs";
-const files = []; const walk = (d) => { for (const f of fs.readdirSync(d)) { if (["node_modules", ".git", "assets", "data", "design-references", "tools", "api", "css", "js"].includes(f)) continue; const p = path.join(d, f); fs.statSync(p).isDirectory() ? walk(p) : p.endsWith(".html") && files.push(p); } };
+const files = []; const walk = (d) => { for (const f of fs.readdirSync(d)) { if (["node_modules", ".git", "assets", "data", "design-references", "tools", "api", "css", "js", "admin"].includes(f)) continue; const p = path.join(d, f); fs.statSync(p).isDirectory() ? walk(p) : p.endsWith(".html") && files.push(p); } };
 walk(ROOT);
 const titles = new Map(), descs = new Map(); const problems = [];
 const exists = (u) => { u = u.split("#")[0].split("?")[0]; if (!u || u === "/") return true; const p = path.join(ROOT, u); return fs.existsSync(p) && (fs.statSync(p).isFile() || fs.existsSync(path.join(p, "index.html"))); };

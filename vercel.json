@@ -130,6 +130,40 @@
           "value": "public, max-age=86400"
         }
       ]
+    },
+    {
+      "source": "/admin/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    }
+  ],
+  "framework": null,
+  "buildCommand": "node tools/build.mjs",
+  "outputDirectory": ".",
+  "rewrites": [
+    {
+      "source": "/data/:path*",
+      "destination": "/404.html"
+    },
+    {
+      "source": "/tools/:path*",
+      "destination": "/404.html"
+    },
+    {
+      "source": "/css/legacy/:path*",
+      "destination": "/404.html"
     }
   ]
 }
